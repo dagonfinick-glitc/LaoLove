@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LAO LOVE | Dating Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        body { 
+            font-family: 'Noto Sans Lao', sans-serif; 
+            background-color: #fdf2f8; 
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .pink-gradient { background: linear-gradient(135deg, #ec4899 0%, #f43f5e 100%); }
+        .card-shadow { box-shadow: 0 10px 25px -5px rgba(244, 63, 94, 0.1), 0 8px 10px -6px rgba(244, 63, 94, 0.1); }
+        .modal { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); }
+        .modal.show { display: flex; align-items: center; justify-content: center; }
+        .gallery-slide { display: none; width: 100%; height: 100%; animation: fadeIn 0.4s ease; }
+        .gallery-slide.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        body.modal-open { overflow: hidden; }
+        
+        @media print { body { display: none; } }
+
+        #global-loading { position: fixed; inset: 0; background: white; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.5s ease; }
+        @keyframes loading { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
+        
+        .img-preview-item { position: relative; width: 80px; height: 80px; border-radius: 12px; overflow: hidden; }
+        .img-remove-btn { position: absolute; top: 2px; right: 2px; background: rgba(239, 68, 68, 0.9); color: white; border-radius: 50%; padding: 2px; cursor: pointer; }
+    </style>
+</head>
+<body class="text-slate-900 min-h-screen flex flex-col" oncontextmenu="return false;">
+
+    <div id="global-loading">
+        <div class="pink-gradient p-4 rounded-3xl shadow-2xl mb-4 animate-bounce">
+            <i data-lucide="heart" class="text-white fill-white w-10 h-10"></i>
+        </div>
+        <h1 class="font-black text-2xl tracking-tighter text-slate-800 uppercase">LAO LOVE</h1>
+        <div class="mt-4 w-48 h-1.5 bg-pink-100 rounded-full overflow-hidden">
+            <div class="h-full pink-gradient w-1/2 animate-[loading_1.5s_infinite_ease-in-out]"></div>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 w-full z-[100] bg-white/90 backdrop-blur-lg border-b border-pink-100 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="window.scrollTo({top:0, behavior:'smooth'})">
+                <div class="pink-gradient p-1.5 rounded-xl shadow-md">
+                    <i data-lucide="heart" class="text-white fill-white w-5 h-5"></i>
+                </div>
+                <span class="font-black text-xl tracking-tighter text-slate-800 uppercase">LAO LOVE</span>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <div class="relative group">
+                    <button class="flex items-center gap-2 bg-white px-3 py-2 rounded-full border border-slate-200">
+                        <img id="current-lang-flag" src="https://flagcdn.com/la.svg" class="w-6 h-4 object-cover rounded-sm">
+                        <span id="current-lang-label" class="text-[10px] font-black uppercase hidden sm:inline">LAO</span>
+                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <div class="absolute right-0 top-full mt-2 w-48 bg-white rounded-2xl shadow-2xl border border-slate-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all p-2">
+                        <button onclick="setLanguage('lo')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-pink-50 rounded-xl transition-colors">
+                            <img src="https://flagcdn.com/la.svg" class="w-6 h-4 object-cover rounded-sm"> <span class="text-sm font-bold">ພາສາລາວ</span>
+                        </button>
+                        <button onclick="setLanguage('vi')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-pink-50 rounded-xl transition-colors">
+                            <img src="https://flagcdn.com/vn.svg" class="w-6 h-4 object-cover rounded-sm"> <span class="text-sm font-bold">Tiếng Việt</span>
+                        </button>
+                        <button onclick="setLanguage('en')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-pink-50 rounded-xl transition-colors">
+                            <img src="https://flagcdn.com/us.svg" class="w-6 h-4 object-cover rounded-sm"> <span class="text-sm font-bold">English</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="user-tools" class="hidden flex items-center gap-2">
+                    <button onclick="openPostModal()" class="bg-pink-50 text-pink-600 px-4 py-2 rounded-full font-bold text-[10px] uppercase tracking-wider flex items-center gap-1">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i> <span data-t="post_btn">ລົງປະກາດ</span>
+                    </button>
+                </div>
+
+                <div id="auth-actions">
+                    <button onclick="openAuthModal()" class="pink-gradient text-white px-5 py-2.5 rounded-full text-[10px] font-black shadow-lg uppercase tracking-widest">
+                        <span data-t="login_btn">ເຂົ້າສູ່ລະບົບ</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow pt-24 pb-10 px-4 max-w-7xl mx-auto w-full">
+        <!-- Filter Section -->
+        <section class="mb-10">
+            <div class="bg-white p-6 md:p-8 rounded-[2.5rem] card-shadow border border-pink-50">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+                    <div class="flex items-center gap-3 text-pink-500">
+                        <i data-lucide="sparkles" class="w-6 h-6"></i>
+                        <h2 class="font-black text-xl" data-t="search_title">ຄົ້ນຫາຄົນທີ່ຖືກໃຈ</h2>
+                    </div>
+                    <div class="relative w-full md:w-80">
+                        <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 w-4 h-4"></i>
+                        <input type="text" id="f-search" oninput="renderAds()" placeholder="..." class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border-none rounded-2xl font-bold text-sm outline-none">
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                    <select id="f-gender" onchange="renderAds()" class="w-full p-4 bg-slate-50 rounded-2xl font-bold text-sm outline-none border border-transparent focus:border-pink-200">
+                        <option value="all" data-t="gender_all">ເພດທັງໝົດ</option>
+                        <option value="Female" data-t="gender_f">ຜູ້ຍິງ</option>
+                        <option value="Male" data-t="gender_m">ຜູ້ຊາຍ</option>
+                        <option value="LGBTQ+" data-t="gender_l">LGBTQ+</option>
+                    </select>
+                    <select id="f-province" onchange="renderAds()" class="w-full p-4 bg-slate-50 rounded-2xl font-bold text-sm outline-none border border-transparent focus:border-pink-200">
+                        <option value="all" data-t="prov_all">ທຸກແຂວງ</option>
+                    </select>
+                    <select id="f-age" onchange="renderAds()" class="w-full p-4 bg-slate-50 rounded-2xl font-bold text-sm outline-none border border-transparent focus:border-pink-200">
+                        <option value="all" data-t="age_all">ທຸກອາຍຸ</option>
+                        <option value="18-22">18-22</option>
+                        <option value="23-28">23-28</option>
+                        <option value="29+">29+</option>
+                    </select>
+                    <!-- ເພີ່ມຟິວເຕີສ່ວນສູງ -->
+                    <select id="f-height" onchange="renderAds()" class="w-full p-4 bg-slate-50 rounded-2xl font-bold text-sm outline-none border border-transparent focus:border-pink-200">
+                        <option value="all" data-t="height_all">ທຸກສ່ວນສູງ</option>
+                        <option value="0-150"> < 150 cm</option>
+                        <option value="151-160">151-160 cm</option>
+                        <option value="161-170">161-170 cm</option>
+                        <option value="171-180">171-180 cm</option>
+                        <option value="181-999">181+ cm</option>
+                    </select>
+                    <button onclick="renderAds()" class="pink-gradient text-white py-4 rounded-2xl font-black text-sm uppercase tracking-widest shadow-md" data-t="search_btn">ຄົ້ນຫາ</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Grid -->
+        <div id="ads-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 md:gap-6"></div>
+        <div id="no-results" class="hidden text-center py-20">
+            <i data-lucide="frown" class="w-16 h-16 text-slate-200 mx-auto mb-4"></i>
+            <p class="font-bold text-slate-400" data-t="no_results">ບໍ່ພົບຂໍ້ມູນ</p>
+        </div>
+    </main>
+
+    <!-- FOOTER SECTION -->
+    <footer class="bg-white border-t border-pink-100 py-10 px-4 mt-auto">
+        <div class="max-w-7xl mx-auto">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8">
+                <div class="flex items-center gap-2">
+                    <div class="pink-gradient p-1.5 rounded-xl">
+                        <i data-lucide="heart" class="text-white fill-white w-4 h-4"></i>
+                    </div>
+                    <span class="font-black text-lg tracking-tighter text-slate-800 uppercase">LAO LOVE</span>
+                </div>
+                <div class="flex gap-4">
+                    <div class="p-2 bg-slate-50 rounded-full text-slate-400"><i data-lucide="instagram" class="w-5 h-5"></i></div>
+                    <div class="p-2 bg-slate-50 rounded-full text-slate-400"><i data-lucide="facebook" class="w-5 h-5"></i></div>
+                </div>
+            </div>
+            
+            <div class="p-6 bg-slate-50 rounded-3xl border border-slate-100">
+                <div class="flex gap-3 text-amber-500 mb-2">
+                    <i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i>
+                    <h4 class="font-black text-xs uppercase tracking-wider" data-t="footer_disclaimer_title">ຂໍ້ກຳນົດ ແລະ ຂໍ້ຕົກລົງ</h4>
+                </div>
+                <p class="text-[11px] leading-relaxed text-slate-500 font-medium" data-t="footer_disclaimer_text">
+                    ເວັບໄຊນີ້ເປັນພຽງສື່ກາງໃນການລົງໂຄສະນາຫາຄູ່ເທົ່ານັ້ນ. ພວກເຮົາບໍ່ມີສ່ວນກ່ຽວຂ້ອງ ແລະ ບໍ່ຮັບຜິດຊອບຕໍ່ພຶດຕິກຳ, ຄວາມເສຍຫາຍ ຫຼື ບັນຫາໃດໆ ທີ່ອາດເກີດຂຶ້ນລະຫວ່າງບຸກຄົນ. ຜູ້ໃຊ້ງານຄວນພິຈາລະນາ ແລະ ນຳໃຊ້ຢ່າງມີສະຕິດ້ວຍຕົນເອງ.
+                </p>
+            </div>
+            
+            <div class="mt-8 pt-8 border-t border-slate-100 text-center">
+                <p class="text-[10px] font-bold text-slate-400 tracking-widest uppercase">© 2024 LAO LOVE PLATFORM. ALL RIGHTS RESERVED.</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- AUTH MODAL -->
+    <div id="authModal" class="modal p-4" onclick="closeAuthModal()">
+        <div class="bg-white w-full max-w-md rounded-[2.5rem] p-8 md:p-10 card-shadow" onclick="event.stopPropagation()">
+            <div class="text-center mb-8">
+                <div class="pink-gradient w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+                    <i id="auth-icon" data-lucide="lock" class="text-white w-8 h-8"></i>
+                </div>
+                <h2 class="text-3xl font-black text-slate-800" id="auth-title">ເຂົ້າສູ່ລະບົບ</h2>
+            </div>
+            <form id="auth-form" class="space-y-4">
+                <input type="email" id="auth-email" placeholder="Email" class="w-full px-5 py-4 bg-slate-50 rounded-2xl font-bold text-sm outline-none" required>
+                <input type="password" id="auth-password" placeholder="Password" class="w-full px-5 py-4 bg-slate-50 rounded-2xl font-bold text-sm outline-none" required>
+                <button type="submit" id="auth-submit-btn" class="w-full pink-gradient text-white py-5 rounded-2xl font-black uppercase tracking-widest mt-2" data-t="confirm">ຢືນຢັນ</button>
+            </form>
+            <div class="mt-8 text-center">
+                <button onclick="switchAuthMode()" id="auth-switch-btn" class="text-pink-500 font-black underline">ລົງທະບຽນໃໝ່</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- POST MODAL -->
+    <div id="postModal" class="modal p-4" onclick="closePostModal()">
+        <div class="bg-white w-full max-w-2xl rounded-[2.5rem] p-8 card-shadow max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="post-title" class="text-2xl font-black" data-t="post_new">ລົງປະກາດ</h2>
+                <button onclick="closePostModal()" class="text-slate-400"><i data-lucide="x"></i></button>
+            </div>
+            <form id="post-form" class="space-y-4">
+                <input type="hidden" id="post-id">
+                <div class="grid grid-cols-3 gap-4">
+                    <input type="text" id="p-form-name" placeholder="ຊື່ຫຼິ້ນ" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" required>
+                    <input type="number" id="p-form-age" placeholder="ອາຍຸ" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" required>
+                    <input type="number" id="p-form-height" placeholder="ສ່ວນສູງ (cm)" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" required>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <select id="p-form-gender" class="w-full p-4 bg-slate-50 rounded-2xl font-bold">
+                        <option value="Female" data-t="gender_f">ຜູ້ຍິງ</option>
+                        <option value="Male" data-t="gender_m">ຜູ້ຊາຍ</option>
+                        <option value="LGBTQ+" data-t="gender_l">LGBTQ+</option>
+                    </select>
+                    <select id="p-form-province" class="w-full p-4 bg-slate-50 rounded-2xl font-bold"></select>
+                </div>
+                <input type="text" id="p-form-whatsapp" placeholder="WhatsApp (20XXXXXXXX)" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" required>
+                <textarea id="p-form-details" placeholder="ລາຍລະອຽດ" class="w-full p-4 bg-slate-50 rounded-2xl font-bold h-32"></textarea>
+                
+                <div class="border-2 border-dashed border-slate-200 p-4 rounded-2xl bg-slate-50/50">
+                    <label class="text-[10px] font-black uppercase block mb-3 text-slate-400" data-t="img_label">ຮູບພາບປະກອບ (ສູງສຸດ 5 ຮູບ)</label>
+                    <div id="existing-images-preview" class="flex flex-wrap gap-2 mb-3"></div>
+                    <input type="file" id="p-form-files" multiple accept="image/*" class="w-full text-xs file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-pink-50 file:text-pink-700 hover:file:bg-pink-100 cursor-pointer">
+                </div>
+                
+                <button type="submit" id="post-submit-btn" class="w-full pink-gradient text-white py-4 rounded-2xl font-black uppercase tracking-widest shadow-lg" data-t="save_btn">ບັນທຶກຂໍ້ມູນ</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- PROFILE MODAL -->
+    <div id="profileModal" class="modal p-2" onclick="closeProfile()">
+        <div class="bg-white w-full max-w-5xl rounded-[2.5rem] overflow-hidden flex flex-col md:flex-row h-full max-h-[92vh] relative" onclick="event.stopPropagation()">
+            <button onclick="closeProfile()" class="absolute top-4 right-4 z-[101] bg-white/20 backdrop-blur-md p-2 rounded-full text-white md:hidden"><i data-lucide="x"></i></button>
+            
+            <div class="w-full md:w-1/2 relative bg-slate-900 h-[400px] md:h-auto overflow-hidden">
+                <div id="p-gallery" class="h-full w-full"></div>
+                <div class="absolute top-4 left-4 opacity-30 pointer-events-none">
+                    <span class="text-white font-black text-xl italic tracking-tighter">LAO LOVE</span>
+                </div>
+                <div id="p-nav-ui" class="absolute inset-x-0 bottom-8 flex justify-center items-center gap-4">
+                    <button onclick="moveSlide(-1)" class="p-3 bg-black/30 backdrop-blur-md rounded-full text-white hover:bg-black/50 transition-colors"><i data-lucide="chevron-left"></i></button>
+                    <span id="p-counter" class="bg-black/40 backdrop-blur-md text-white text-[10px] font-black px-5 py-2.5 rounded-full min-w-[60px] text-center">1 / 1</span>
+                    <button onclick="moveSlide(1)" class="p-3 bg-black/30 backdrop-blur-md rounded-full text-white hover:bg-black/50 transition-colors"><i data-lucide="chevron-right"></i></button>
+                </div>
+            </div>
+            
+            <div class="w-full md:w-1/2 p-8 flex flex-col overflow-y-auto bg-white">
+                <div id="admin-controls" class="hidden mb-6 flex gap-3">
+                    <button id="approve-btn" onclick="toggleApproval()" class="flex-1 py-3 bg-amber-100 text-amber-600 rounded-2xl font-black uppercase text-[10px] hover:bg-amber-200">Approve</button>
+                    <button onclick="deletePost()" class="px-6 py-3 bg-red-500 text-white rounded-2xl hover:bg-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+                <div id="user-controls" class="hidden mb-6 flex gap-3">
+                    <button onclick="editPost()" class="flex-1 py-3 bg-slate-100 rounded-2xl font-black uppercase text-[10px] hover:bg-slate-200" data-t="edit_post">Edit Post</button>
+                    <button onclick="deletePost()" class="px-6 py-3 bg-red-100 text-red-500 rounded-2xl hover:bg-red-200"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+                
+                <div class="flex items-center justify-between mb-4">
+                    <span id="p-gender-tag" class="text-[9px] font-black px-4 py-1.5 bg-pink-100 text-pink-600 rounded-full uppercase"></span>
+                    <span id="p-status-tag" class="text-[9px] font-black px-4 py-1.5 rounded-full uppercase"></span>
+                </div>
+                
+                <h2 id="p-name" class="text-4xl font-black text-slate-800"></h2>
+                
+                <div class="grid grid-cols-3 gap-4 my-6">
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <span class="text-[9px] uppercase text-slate-400 font-bold block mb-1" data-t="age_label">Age</span>
+                        <p id="p-age" class="text-xl font-black text-slate-700"></p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <span class="text-[9px] uppercase text-slate-400 font-bold block mb-1">Height</span>
+                        <p id="p-height" class="text-xl font-black text-slate-700"></p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <span class="text-[9px] uppercase text-slate-400 font-bold block mb-1" data-t="prov_label">Province</span>
+                        <p id="p-province" class="text-lg font-black text-slate-700"></p>
+                    </div>
+                </div>
+                
+                <div class="mb-10">
+                    <span class="text-[9px] uppercase text-slate-400 font-bold block mb-2" data-t="about_label">About Me</span>
+                    <p id="p-details" class="text-sm text-slate-500 leading-relaxed whitespace-pre-line"></p>
+                </div>
+                
+                <a id="p-whatsapp" href="#" target="_blank" class="mt-auto flex items-center justify-center gap-3 py-5 bg-[#25D366] text-white rounded-[2rem] font-black shadow-lg hover:brightness-110 transition-all active:scale-95">
+                    <i data-lucide="message-circle" class="w-6 h-6"></i> <span data-t="contact_btn">CONTACT WHATSAPP</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = "https://efvfsjavozkntxflurzg.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_-eOWqI4DVSfyjQ4ECmy08Q_o0yJhzlQ"; 
+        const ADMIN_EMAIL = "admin@laolove.com";
+        const PROVINCES = ["ນະຄອນຫຼວງວຽງຈັນ", "ຜົ້ງສາລີ", "ຫຼວງນ້ຳທາ", "ອຸດົມໄຊ", "ບໍ່ແກ້ວ", "ຫຼວງພະບາງ", "ຫົວພັນ", "ໄຊຍະບູລີ", "ຊຽງຂວາງ", "ວຽງຈັນ", "ບໍລິຄຳໄຊ", "ຄຳມ່ວນ", "ສະຫວັນນະເຂດ", "ສາລະວັນ", "ເຊກອງ", "ຈຳປາສັກ", "ອັດຕະປື", "ໄຊສົມບູນ"];
+
+        const i18n = {
+            lo: { flag: "la", label: "LAO", login_btn: "ເຂົ້າສູ່ລະບົບ", post_btn: "ລົງປະກາດ", search_title: "ຄົ້ນຫາຄົນທີ່ຖືກໃຈ", gender_all: "ທຸກເພດ", gender_f: "ຜູ້ຍິງ", gender_m: "ຜູ້ຊາຍ", gender_l: "LGBTQ+", prov_all: "ທຸກແຂວງ", age_all: "ທຸກອາຍຸ", height_all: "ທຸກສ່ວນສູງ", no_results: "ບໍ່ພົບຂໍ້ມູນ", confirm: "ຢືນຢັນ", post_new: "ລົງປະກາດ", search_btn: "ຄົ້ນຫາ", img_label: "ຮູບພາບປະກອບ (ສູງສຸດ 5 ຮູບ)", save_btn: "ບັນທຶກຂໍ້ມູນ", edit_post: "ແກ້ໄຂປະກາດ", age_label: "ອາຍຸ", prov_label: "ແຂວງ", about_label: "ກ່ຽວກັບຂ້ອຍ", contact_btn: "ຕິດຕໍ່ທາງ WHATSAPP", footer_disclaimer_title: "ຂໍ້ກຳນົດ ແລະ ຂໍ້ຕົກລົງ", footer_disclaimer_text: "ເວັບໄຊນີ້ເປັນພຽງສື່ກາງໃນການລົງໂຄສະນາຫາຄູ່ເທົ່ານັ້ນ. ພວກເຮົາບໍ່ມີສ່ວນກ່ຽວຂ້ອງ ແລະ ບໍ່ຮັບຜິດຊອບຕໍ່ພຶດຕິກຳ, ຄວາມເສຍຫາຍ ຫຼື ບັນຫາໃດໆ ທີ່ອາດເກີດຂຶ້ນລະຫວ່າງບຸກຄົນ. ຜູ້ໃຊ້ງານຄວນພິຈາລະນາ ແລະ ນຳໃຊ້ຢ່າງມີສະຕິດ້ວຍຕົນເອງ." },
+            en: { flag: "us", label: "ENG", login_btn: "Login", post_btn: "Post Ad", search_title: "Find Your Match", gender_all: "All Genders", gender_f: "Female", gender_m: "Male", gender_l: "LGBTQ+", prov_all: "All Provinces", age_all: "All Ages", height_all: "All Heights", no_results: "No Results", confirm: "Confirm", post_new: "New Post", search_btn: "Search", img_label: "Images (Max 5)", save_btn: "Save Changes", edit_post: "Edit Post", age_label: "Age", prov_label: "Province", about_label: "About Me", contact_btn: "CONTACT WHATSAPP", footer_disclaimer_title: "TERMS & DISCLAIMER", footer_disclaimer_text: "This website serves only as a platform for dating advertisements. We are not involved and shall not be held responsible for any conduct, damages, or issues arising between individuals. Users should exercise their own judgment and caution." },
+            vi: { flag: "vn", label: "VIE", login_btn: "Đăng nhập", post_btn: "Đăng tin", search_title: "Tìm một nửa của bạn", gender_all: "Tất cả giới tính", gender_f: "Nữ", gender_m: "Nam", gender_l: "LGBTQ+", prov_all: "Tất cả các tỉnh", age_all: "Mọi độ tuổi", height_all: "Mọi chiều cao", no_results: "Không tìm thấy kết quả", confirm: "Xác nhận", post_new: "Đăng bài mới", search_btn: "Tìm kiếm", img_label: "Hình ảnh (Tối đa 5)", save_btn: "Lưu thông tin", edit_post: "Chỉnh sửa bài", age_label: "Tuổi", prov_label: "Tỉnh thành", about_label: "Giới thiệu", contact_btn: "LIÊN HỆ QUA WHATSAPP", footer_disclaimer_title: "ĐIỀU KHOẢN & MIỄN TRỪ TRÁCH NHIỆM", footer_disclaimer_text: "Trang web này chỉ là phương tiện trung gian để đăng quảng cáo hẹn hò. Chúng tôi không liên quan và không chịu trách nhiệm về bất kỳ hành vi, thiệt hại hoặc vấn đề nào phát sinh giữa các cá nhân. Người dùng nên tự cân nhắc và sử dụng một cách thận trọng." }
+        };
+
+        let currentLang = 'lo', sb, user = null, ads = [], filteredAds = [], activeAd = null, currentSlide = 0, currentAuthMode = 'login', tempImages = [];
+
+        async function init() {
+            try {
+                sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                
+                const provSelects = [document.getElementById('f-province'), document.getElementById('p-form-province')];
+                PROVINCES.forEach(p => provSelects.forEach(s => {
+                    if(s) s.innerHTML += `<option value="${p}">${p}</option>`;
+                }));
+
+                sb.auth.onAuthStateChange((event, session) => {
+                    user = session?.user || null;
+                    updateAuthUI();
+                    fetchAds();
+                });
+
+                await fetchAds();
+            } catch (e) { console.error("Init Error:", e); }
+
+            lucide.createIcons();
+            
+            setTimeout(() => {
+                const loader = document.getElementById('global-loading');
+                if(loader) {
+                    loader.style.opacity = '0';
+                    setTimeout(() => loader.style.display = 'none', 500);
+                }
+            }, 800);
+        }
+
+        async function fetchAds() {
+            const { data, error } = await sb.from('posts').select('*').order('created_at', { ascending: false });
+            if (!error) { 
+                ads = data; 
+                renderAds(); 
+            }
+        }
+
+        function updateAuthUI() {
+            const actions = document.getElementById('auth-actions');
+            const tools = document.getElementById('user-tools');
+            if (user) {
+                tools?.classList.remove('hidden');
+                actions.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="text-[9px] font-bold text-slate-400 hidden md:block max-w-[100px] truncate">${user.email}</span>
+                        <button onclick="sb.auth.signOut()" class="p-2 text-slate-400 hover:text-red-500 transition-colors"><i data-lucide="log-out" class="w-4 h-4"></i></button>
+                    </div>`;
+            } else {
+                tools?.classList.add('hidden');
+                actions.innerHTML = `<button onclick="openAuthModal()" class="pink-gradient text-white px-5 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest"><span data-t="login_btn">${i18n[currentLang].login_btn}</span></button>`;
+            }
+            lucide.createIcons();
+        }
+
+        function renderAds() {
+            const search = document.getElementById('f-search').value.toLowerCase();
+            const gender = document.getElementById('f-gender').value;
+            const prov = document.getElementById('f-province').value;
+            const ageR = document.getElementById('f-age').value;
+            const heightR = document.getElementById('f-height').value; // ເພີ່ມການດຶງຄ່າສ່ວນສູງ
+
+            filteredAds = ads.filter(ad => {
+                const matchSearch = ad.name.toLowerCase().includes(search);
+                const matchG = gender === 'all' || ad.gender === gender;
+                const matchP = prov === 'all' || ad.province === prov;
+                
+                // ຄັດກອງອາຍຸ
+                let matchA = true;
+                if(ageR === '18-22') matchA = ad.age >= 18 && ad.age <= 22;
+                else if(ageR === '23-28') matchA = ad.age >= 23 && ad.age <= 28;
+                else if(ageR === '29+') matchA = ad.age >= 29;
+
+                // ຄັດກອງສ່ວນສູງ (Logic ໃໝ່)
+                let matchH = true;
+                const h = ad.height || 0;
+                if(heightR === '0-150') matchH = h <= 150;
+                else if(heightR === '151-160') matchH = h >= 151 && h <= 160;
+                else if(heightR === '161-170') matchH = h >= 161 && h <= 170;
+                else if(heightR === '171-180') matchH = h >= 171 && h <= 180;
+                else if(heightR === '181-999') matchH = h >= 181;
+                
+                const isOwner = user?.id === ad.user_id;
+                const isAdmin = user?.email === ADMIN_EMAIL;
+                return matchSearch && matchG && matchP && matchA && matchH && (isAdmin || isOwner || ad.status === 'approved');
+            });
+
+            const grid = document.getElementById('ads-grid');
+            const noRes = document.getElementById('no-results');
+            
+            if (filteredAds.length === 0) { 
+                grid.innerHTML = ''; 
+                noRes.classList.remove('hidden'); 
+            } else {
+                noRes.classList.add('hidden');
+                grid.innerHTML = filteredAds.map((ad, i) => `
+                    <div onclick="openProfile(${i})" class="bg-white rounded-[2rem] overflow-hidden card-shadow cursor-pointer hover:-translate-y-1 transition-all relative group">
+                        ${ad.status === 'pending' ? '<div class="absolute top-3 left-3 z-10 bg-amber-500 text-white text-[7px] font-black px-2 py-1 rounded-full uppercase shadow-sm">Pending</div>' : ''}
+                        <div class="aspect-[3/4] relative">
+                            <img src="${ad.images?.[0] || 'https://via.placeholder.com/400x600?text=No+Image'}" class="w-full h-full object-cover pointer-events-none">
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-70 group-hover:opacity-90 transition-opacity"></div>
+                            <div class="absolute bottom-4 left-4 right-4 text-white">
+                                <h3 class="font-black text-lg truncate">${ad.name}, ${ad.age}</h3>
+                                <!-- ສະແດງສ່ວນສູງໃນໜ້າແລກ -->
+                                <p class="text-[10px] font-bold opacity-90 flex items-center gap-1 uppercase mb-0.5"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${ad.height || '--'} cm</p>
+                                <p class="text-[9px] font-bold opacity-80 flex items-center gap-1 uppercase"><i data-lucide="map-pin" class="w-2 h-2"></i> ${ad.province}</p>
+                            </div>
+                        </div>
+                    </div>`).join('');
+            }
+            lucide.createIcons();
+        }
+
+        function openAuthModal() { document.getElementById('authModal').classList.add('show'); }
+        function closeAuthModal() { document.getElementById('authModal').classList.remove('show'); }
+        function switchAuthMode() { 
+            currentAuthMode = (currentAuthMode === 'login' ? 'signup' : 'login'); 
+            const lang = currentLang;
+            document.getElementById('auth-title').innerText = currentAuthMode === 'login' ? i18n[lang].login_btn : (lang === 'vi' ? 'Đăng ký' : (lang === 'en' ? 'Sign Up' : 'ລົງທະບຽນໃໝ່'));
+            document.getElementById('auth-switch-btn').innerText = currentAuthMode === 'login' ? (lang === 'vi' ? 'Đăng ký tại đây' : (lang === 'en' ? 'Register here' : 'ລົງທະບຽນໃໝ່')) : (lang === 'vi' ? 'Đăng nhập tại đây' : (lang === 'en' ? 'Login here' : 'ເຂົ້າສູ່ລະບົບທີ່ນີ້'));
+        }
+
+        document.getElementById('auth-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('auth-submit-btn');
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            
+            btn.disabled = true;
+            const { error } = currentAuthMode === 'login' 
+                ? await sb.auth.signInWithPassword({ email, password }) 
+                : await sb.auth.signUp({ email, password });
+            
+            if (error) {
+                alert(error.message);
+                btn.disabled = false;
+            } else {
+                closeAuthModal();
+                btn.disabled = false;
+            }
+        };
+
+        function openPostModal() { 
+            document.getElementById('postModal').classList.add('show'); 
+            document.getElementById('post-form').reset(); 
+            document.getElementById('post-id').value = ''; 
+            tempImages = [];
+            renderImagePreview();
+        }
+        function closePostModal() { document.getElementById('postModal').classList.remove('show'); }
+
+        function renderImagePreview() {
+            const container = document.getElementById('existing-images-preview');
+            container.innerHTML = tempImages.map((img, i) => `
+                <div class="img-preview-item">
+                    <img src="${img}" class="w-full h-full object-cover">
+                    <div onclick="removeTempImage(${i})" class="img-remove-btn"><i data-lucide="x" class="w-3 h-3"></i></div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function removeTempImage(i) {
+            tempImages.splice(i, 1);
+            renderImagePreview();
+        }
+
+        function openProfile(i) {
+            activeAd = filteredAds[i];
+            currentSlide = 0;
+            
+            const isAdmin = user?.email === ADMIN_EMAIL;
+            const isOwner = user?.id === activeAd.user_id;
+            
+            document.getElementById('admin-controls').classList.toggle('hidden', !isAdmin);
+            document.getElementById('user-controls').classList.toggle('hidden', !isOwner);
+            
+            if(isAdmin) {
+                const btn = document.getElementById('approve-btn');
+                btn.innerText = activeAd.status === 'approved' ? 'Unapprove' : 'Approve';
+                btn.className = activeAd.status === 'approved' ? 'flex-1 py-3 bg-slate-100 text-slate-600 rounded-2xl font-black uppercase text-[10px]' : 'flex-1 py-3 bg-amber-100 text-amber-600 rounded-2xl font-black uppercase text-[10px]';
+            }
+
+            document.getElementById('p-name').innerText = activeAd.name;
+            document.getElementById('p-age').innerText = activeAd.age;
+            document.getElementById('p-height').innerText = (activeAd.height || '---') + ' cm';
+            document.getElementById('p-province').innerText = activeAd.province;
+            document.getElementById('p-details').innerText = activeAd.details;
+            document.getElementById('p-whatsapp').href = `https://wa.me/856${activeAd.whatsapp}`;
+            document.getElementById('p-gender-tag').innerText = activeAd.gender;
+            
+            const statusTag = document.getElementById('p-status-tag');
+            statusTag.innerText = activeAd.status;
+            statusTag.className = `text-[9px] font-black px-4 py-1.5 rounded-full uppercase ${activeAd.status === 'approved' ? 'bg-green-100 text-green-600' : 'bg-amber-100 text-amber-600'}`;
+
+            const gallery = document.getElementById('p-gallery');
+            const images = activeAd.images || [];
+            if(images.length === 0) images.push('https://via.placeholder.com/600x800?text=No+Photo');
+            
+            gallery.innerHTML = images.map((img, idx) => `
+                <div class="gallery-slide ${idx === 0 ? 'active' : ''}">
+                    <img src="${img}" class="w-full h-full object-cover">
+                </div>
+            `).join('');
+
+            document.getElementById('p-counter').innerText = `1 / ${images.length}`;
+            document.getElementById('p-nav-ui').classList.toggle('hidden', images.length <= 1);
+            
+            document.body.classList.add('modal-open');
+            document.getElementById('profileModal').classList.add('show');
+            lucide.createIcons();
+        }
+
+        function closeProfile() {
+            document.getElementById('profileModal').classList.remove('show');
+            document.body.classList.remove('modal-open');
+        }
+
+        function moveSlide(n) {
+            const slides = document.querySelectorAll('.gallery-slide');
+            if (slides.length <= 1) return;
+            slides[currentSlide].classList.remove('active');
+            currentSlide = (currentSlide + n + slides.length) % slides.length;
+            slides[currentSlide].classList.add('active');
+            document.getElementById('p-counter').innerText = `${currentSlide + 1} / ${slides.length}`;
+        }
+
+        async function toggleApproval() {
+            if(!activeAd) return;
+            const newStatus = activeAd.status === 'approved' ? 'pending' : 'approved';
+            const { error } = await sb.from('posts').update({ status: newStatus }).eq('id', activeAd.id);
+            if(!error) {
+                activeAd.status = newStatus;
+                closeProfile();
+                fetchAds();
+            }
+        }
+
+        async function deletePost() {
+            if(!activeAd || !confirm("ລຶບແທ້ບໍ?")) return;
+            const { error } = await sb.from('posts').delete().eq('id', activeAd.id);
+            if(!error) {
+                closeProfile();
+                fetchAds();
+            }
+        }
+
+        function editPost() {
+            if(!activeAd) return;
+            closeProfile();
+            openPostModal();
+            document.getElementById('post-title').innerText = i18n[currentLang].edit_post;
+            document.getElementById('post-id').value = activeAd.id;
+            document.getElementById('p-form-name').value = activeAd.name;
+            document.getElementById('p-form-age').value = activeAd.age;
+            document.getElementById('p-form-height').value = activeAd.height || '';
+            document.getElementById('p-form-gender').value = activeAd.gender;
+            document.getElementById('p-form-province').value = activeAd.province;
+            document.getElementById('p-form-whatsapp').value = activeAd.whatsapp;
+            document.getElementById('p-form-details').value = activeAd.details;
+            tempImages = [...(activeAd.images || [])];
+            renderImagePreview();
+        }
+
+        document.getElementById('post-form').onsubmit = async (e) => {
+            e.preventDefault();
+            if(!user) return alert("ກະລຸນາເຂົ້າສູ່ລະບົບກ່ອນ");
+            
+            const btn = document.getElementById('post-submit-btn');
+            btn.disabled = true; btn.innerText = "...";
+
+            try {
+                const files = document.getElementById('p-form-files').files;
+                let newImages = [...tempImages];
+                
+                for (let file of files) {
+                    if (newImages.length >= 5) break;
+                    const fileExt = file.name.split('.').pop();
+                    const fileName = `${Math.random()}.${fileExt}`;
+                    const path = `public/${user.id}/${Date.now()}-${fileName}`;
+                    
+                    const { error: uploadError } = await sb.storage.from('post-images').upload(path, file);
+                    if (!uploadError) {
+                        const { data: { publicUrl } } = sb.storage.from('post-images').getPublicUrl(path);
+                        newImages.push(publicUrl);
+                    }
+                }
+
+                const postId = document.getElementById('post-id').value;
+                const payload = {
+                    name: document.getElementById('p-form-name').value,
+                    age: parseInt(document.getElementById('p-form-age').value),
+                    height: parseInt(document.getElementById('p-form-height').value),
+                    gender: document.getElementById('p-form-gender').value,
+                    province: document.getElementById('p-form-province').value,
+                    whatsapp: document.getElementById('p-form-whatsapp').value,
+                    details: document.getElementById('p-form-details').value,
+                    images: newImages,
+                    user_id: user.id,
+                    status: 'pending'
+                };
+
+                const { error } = postId 
+                    ? await sb.from('posts').update(payload).eq('id', postId)
+                    : await sb.from('posts').insert([payload]);
+
+                if (error) throw error;
+                
+                closePostModal();
+                fetchAds();
+            } catch (err) {
+                alert(err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = i18n[currentLang].save_btn;
+            }
+        };
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.getElementById('current-lang-flag').src = `https://flagcdn.com/${i18n[lang].flag}.svg`;
+            document.getElementById('current-lang-label').innerText = i18n[lang].label;
+            
+            document.querySelectorAll('[data-t]').forEach(el => {
+                const key = el.getAttribute('data-t');
+                if (i18n[lang][key]) el.innerText = i18n[lang][key];
+            });
+
+            document.getElementById('f-search').placeholder = i18n[lang].search_title;
+            renderAds();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
